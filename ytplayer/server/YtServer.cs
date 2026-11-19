@@ -33,6 +33,7 @@ namespace ytplayer.server {
         string CurrentId { get; set; }
     
         IEnumerable<ChapterEntry> GetChaptersOf(string id);
+        void SetChapterTo(string id, IEnumerable<ChapterInfo> chapters);
         IEnumerable<IGrouping<String, ChapterEntry>> GetChapters();
 
         bool ExtractAudio(DLEntry entry);
@@ -281,26 +282,50 @@ namespace ytplayer.server {
                     },
                     new Route {
                         Name = "ytplayer capability",
-                        UrlRegex = @"/capability",
+                        UrlRegex = @"/capability(?:\?.*)?",
                         Method = "GET",
                         Callable = (HttpRequest request) => {
-                            var json = new JsonObject(new Dictionary<string, JsonValue> {
-                                {"cmd", "capability"},
-                                {"serverName", "BooTube"},
-                                {"version", 2},
-                                {"root", "/" },
-                                {"category", true},
-                                {"rating", true},
-                                {"mark", true},
-                                {"chapter", true},
-                                {"reputation", 2 },             // reputation (category/mark/rating) コマンド対応 1:RO /2:RW
-                                {"diff", true },                // date以降の更新チェック(check)、差分リスト取得に対応
-                                {"sync", true },                // 端末間同期（serverNameが一致することが条件）
-                                {"acceptRequest", true},        // register command をサポートする
-                                {"hasView", true},              // current get/set をサポートする
-                                {"authentication", false},      // 認証不要
-                                {"types", "vax" }               // v: video, a: audio, p: photo, x: extracted audio
-                            });
+                            var p = QueryParser.Parse(request.Url);
+                            var v = Convert.ToInt32(p.GetValue("v", "0"));
+                            JsonObject json = null;
+                            if (v<3) {
+                                json = new JsonObject(new Dictionary<string, JsonValue>() {
+                                    {"cmd", "capability"},
+                                    {"serverName", "BooTube"},
+                                    {"version", 2},
+                                    {"root", "/" },
+                                    {"category", true},
+                                    {"rating", true},
+                                    {"mark", true},
+                                    {"chapter", true},
+                                    {"reputation", 2 },             // reputation (category/mark/rating) コマンド対応 1:RO /2:RW
+                                    {"diff", true },                // date以降の更新チェック(check)、差分リスト取得に対応
+                                    {"sync", true },                // 端末間同期（serverNameが一致することが条件）
+                                    {"acceptRequest", true},        // register command をサポートする
+                                    {"hasView", true},              // current get/set をサポートする
+                                    {"authentication", false},      // 認証不要
+                                    {"types", "vax" }               // v: video, a: audio, p: photo, x: extracted audio
+                                });
+                            } else {
+                                json = new JsonObject(new Dictionary<string, JsonValue>() {
+                                    {"cmd", "capability"},
+                                    {"serverName", "BooTube"},
+                                    {"version", 3},
+                                    {"root", "/" },
+                                    {"category", 2},
+                                    {"rating", 2},
+                                    {"mark", 2},
+                                    {"chapter", 2},                 // chapter コマンド対応 1:RO /2:RW
+                                    {"props", 3 },                  // propsコマンド：property編集許可：　1: name / 2: label / 3: both
+                                    {"diff", true },                // date以降の更新チェック(check)、差分リスト取得に対応
+                                    {"sync", true },               // 端末間同期
+                                    {"acceptRequest", true },        // register command をサポートする
+                                    {"hasView", true },              // current get/set をサポートする
+                                    {"authentication", false },
+                                    {"types", "va" },                // v: video, a: audio, p: photo
+                                    {"categoryLabel", "Category" }
+                                });
+                            }
                             //LoggerEx.debug(json.ToString());
                             return new TextHttpResponse(request, json.ToString(), "application/json");
                         }
@@ -427,8 +452,9 @@ namespace ytplayer.server {
                                         {"type", v.BooType},        // deprecated
                                         {"media", v.MediaType },
                                         {"size", v.Size},
-                                        {"duration", v.DurationInSec},
-                                        {"date", v.LongDate },
+                                        {"duration", v.DurationInSec*1000}, // ms ... どうしてSecで持つようにしたのだろう？
+                                        {"date", (new DateTimeOffset(v.Date)).ToUnixTimeMilliseconds() },
+                                        {"label", v.Desc }
                                         //{"rating", $"{(int)v.Rating}" },
                                         //{"mark", $"{(int)v.Mark}" },
                                         //{"category", $"{v.Category.Label}" }
@@ -513,6 +539,40 @@ namespace ytplayer.server {
                                 }
                             );
                             return new TextHttpResponse(request, json.ToString(), "application/json");
+                        }
+                    },
+
+                    new Route {
+                        Name = "ytPlayer chapters",
+                        UrlRegex = @"/chapter",
+                        Method = "PUT",
+                        Callable = (HttpRequest request) => {
+                            try {
+                                var json = new JsonHelper(request.Content);
+                                var id = json.GetString("id");
+                                var chapters = json.GetList<ChapterInfo>("chapters", (j)=> {
+                                    if (j is JsonObject jo) {
+                                        json.SetJsonSource(jo);
+                                        return new ChapterInfo((ulong)json.GetLong("position")) {
+                                            Skip = json.GetInt("skip") != 0,
+                                            Label = json.GetString("label")
+                                        };
+                                    }
+                                    else return null;
+                                }).Where(it=>it!=null);
+                                Source?.SetChapterTo(id, chapters);
+
+                                var jsonRes = new JsonObject(new Dictionary<string, JsonValue>() {
+                                    { "cmd", "chapter"},
+                                    { "id", $"{id}" }
+                                });
+                                return new TextHttpResponse(request, jsonRes.ToString(), "application/json");
+                            } catch(Exception e) {
+                                Logger.error(e);
+                                return HttpBuilder.InternalServerError();
+                            }
+
+
                         }
                     },
 
@@ -605,6 +665,54 @@ namespace ytplayer.server {
                                     }
                                     if(category!=null) {
                                         entry.Category = Settings.Instance.Categories.Get(category);
+                                    }
+                                }
+                                var jsonR = new JsonObject(new Dictionary<string, JsonValue>() {
+                                    { "cmd", "reputation"},
+                                    { "id", $"{id}" },
+                                });
+                                return new TextHttpResponse(request, jsonR.ToString(), "application/json");
+                            } catch(Exception e) {
+                                Logger.error(e);
+                                return HttpBuilder.InternalServerError();
+                            }
+                        }
+                    },
+
+                    new Route {
+                        Name = "ytPlayer Set Properties",
+                        UrlRegex = @"/props",
+                        Method = "PUT",
+                        Callable = request => {
+                            Logger.debug("YtServer: Props command");
+                            // if(!request.Headers.TryGetValue("Content-Type", out _)) {
+                            //     return HttpBuilder.BadRequest();
+                            // }
+                            try {
+                                var json = new JsonHelper(request.Content);
+                                var id = json.GetString("id");
+                                var iRating = json.GetInt("rating",-1);
+                                var iMark = json.GetInt("mark", -1);
+                                var category = json.GetString("category", null);
+                                var name = json.GetString("name", null);
+                                var label = json.GetString("label", null);
+
+                                var entry = LockSource(SourceType.DB, (source)=>source.SingleOrDefault(e => e.Id == id));
+                                if(entry != null) {
+                                    if(iRating>=0) {
+                                        entry.Rating = (Rating)iRating;
+                                    }
+                                    if(iMark>=0) {
+                                        entry.Mark = (Mark)iMark;
+                                    }
+                                    if(category!=null) {
+                                        entry.Category = Settings.Instance.Categories.Get(category);
+                                    }
+                                    if (name!=null) {
+                                        entry.Name = name;
+                                    }
+                                    if (label!=null) {
+                                        entry.Desc = label;
                                     }
                                 }
                                 var jsonR = new JsonObject(new Dictionary<string, JsonValue>() {

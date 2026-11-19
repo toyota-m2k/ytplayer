@@ -1132,6 +1132,11 @@ namespace ytplayer {
             return Storage.ChapterTable.Table.GroupBy((c) => c.Owner);
         }
 
+        void IYtListSource.SetChapterTo(string id, IEnumerable<ChapterInfo> chapters) {
+            var chapterList = new ChapterList(id, chapters);
+            Storage.ChapterTable.UpdateByChapterList(chapterList);
+        }
+
         string IYtListSource.CurrentId {
             get => ((IYtListSource)this).CurrentEntry?.KEY;
             set {

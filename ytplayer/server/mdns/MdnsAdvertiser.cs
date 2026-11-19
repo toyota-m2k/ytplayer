@@ -112,7 +112,7 @@ namespace ytplayer.server {
                     sock.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                     sock.Client.Bind(new IPEndPoint(addr, MdnsCommon.MdnsPort));
                     sock.JoinMulticastGroup(MdnsCommon.MulticastV4, addr);
-                    sock.MulticastLoopback = false;
+                    sock.MulticastLoopback = true;
                     _sockets.Add(sock);
                     logger.debug($"mDNS bound on {addr}");
                     var s = sock;
