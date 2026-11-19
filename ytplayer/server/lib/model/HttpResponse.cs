@@ -101,6 +101,7 @@ namespace SimpleHttpServer.Models {
         protected abstract void Prepare();
 
         protected virtual void WriteHeaders(Stream output) {
+            Headers["Connection"] = "close";    // 1接続1リクエストで切断するため、クライアントに接続を再利用させない
             WriteText(output, $"HTTP/1.0 {StatusCode} {ReasonPhrase}\r\n");
             WriteText(output, string.Join("\r\n", Headers.Select(x => $"{x.Key}: {x.Value}")));
             WriteText(output, "\r\n");
