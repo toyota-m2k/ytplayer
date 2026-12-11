@@ -454,10 +454,10 @@ namespace ytplayer.server {
                                         {"size", v.Size},
                                         {"duration", v.DurationInSec*1000}, // ms ... どうしてSecで持つようにしたのだろう？
                                         {"date", (new DateTimeOffset(v.Date)).ToUnixTimeMilliseconds() },
-                                        {"label", v.Desc }
-                                        //{"rating", $"{(int)v.Rating}" },
-                                        //{"mark", $"{(int)v.Mark}" },
-                                        //{"category", $"{v.Category.Label}" }
+                                        {"label", v.Desc },
+                                        {"rating", $"{(int)v.Rating}" },
+                                        {"mark", $"{(int)v.Mark}" },
+                                        {"category", $"{v.Category.Label}" }
                                     })));
                             }
 
