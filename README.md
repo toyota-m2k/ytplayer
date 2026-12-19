@@ -218,3 +218,7 @@ docs/                   Documentation
 - [QRCoder](https://github.com/Shane32/QRCoder)
 - [log4net](https://logging.apache.org/log4net/)
 - Windows API Code Pack
+
+## License
+
+BooTube is released under the [GNU General Public License v3.0](LICENSE).
